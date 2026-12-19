@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import type { ContextMenuItem } from "@t3tools/contracts";
+
 import {
+  buildSidebarThreadMenuItems,
   buildThreadActionMenuItems,
-  threadActionRequiresOperate,
   type ThreadActionMenuState,
 } from "./threadActionMenu.logic";
 
 const baseState: ThreadActionMenuState = {
   canOperate: true,
   branch: null,
-  projectFilter: null,
   isPinned: false,
   isSettled: false,
   autoSettleEnabled: true,
@@ -70,74 +71,59 @@ describe("buildThreadActionMenuItems", () => {
     },
   );
 
-  it("disables archive and turning into a project while the thread is running", () => {
+  it("disables archive, moving and turning into a project while the thread is running", () => {
     const items = buildThreadActionMenuItems({
       ...baseState,
       isRunning: true,
       canTurnIntoProject: true,
+      canContinueElsewhere: true,
     });
     expect(items.find((item) => item.id === "archive")?.disabled).toBe(true);
     expect(items.find((item) => item.id === "turn-into-project")?.disabled).toBe(true);
+    expect(items.find((item) => item.id === "continue-elsewhere")?.disabled).toBe(true);
+  });
+});
+
+describe("buildSidebarThreadMenuItems", () => {
+  it("keeps guest sharing, copying and triage open to read-only clients", () => {
+    const items = buildSidebarThreadMenuItems({
+      ...baseState,
+      canOperate: false,
+      canTriage: true,
+      grouped: false,
+      branch: "main",
+      canShareWithGuest: true,
+      canContinueElsewhere: true,
+      canMoveWorkspace: true,
+      splitView: "available",
+      confirmsDelete: true,
+    });
+    const disabled = (list: ReadonlyArray<ContextMenuItem>): string[] =>
+      list.flatMap((item) => [
+        ...(item.disabled ? [item.id] : []),
+        ...disabled(item.children ?? []),
+      ]);
+    expect(disabled(items)).toEqual([
+      "pin",
+      "rename",
+      "regenerate-title",
+      "organize",
+      "group",
+      "move-workspace",
+      "continue-elsewhere",
+      "archive",
+      "delete",
+    ]);
   });
 
   it.each([
-    ["while the thread is running", { isRunning: true }],
-    ["before any run has completed", { hasCompletedRun: false }],
-  ])("omits mark unread %s", (_, overrides) => {
-    const items = buildThreadActionMenuItems({ ...baseState, ...overrides });
-    expect(items.map((item) => item.id)).not.toContain("mark-unread");
-  });
-
-  it("disables only rename where no inline title editor exists", () => {
-    const items = buildThreadActionMenuItems({ ...baseState, canRename: false });
-    expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(["rename"]);
-  });
-
-  it("offers split view only when available and disables it once full", () => {
-    const find = (splitView?: "available" | "full") =>
-      buildThreadActionMenuItems({ ...baseState, ...(splitView ? { splitView } : {}) }).find(
-        (item) => item.id === "open-in-split-view",
-      );
-    expect(find(undefined)).toBeUndefined();
-    expect(find("available")).toMatchObject({
-      label: "Open in split view",
-      icon: "columns-2",
+    { splitView: "available" as const, label: "Open in split view", disabled: false },
+    { splitView: "full" as const, label: "Split view is full", disabled: true },
+  ])("offers split view while it is $splitView", ({ splitView, label, disabled }) => {
+    const items = buildSidebarThreadMenuItems({ ...baseState, splitView, confirmsDelete: true });
+    expect(items.find((item) => item.id === "open-in-split-view")).toMatchObject({
+      label,
+      disabled,
     });
-    expect(find("available")?.disabled).toBeFalsy();
-    expect(find("full")).toMatchObject({
-      label: "Split view is full",
-      icon: "columns-2",
-      disabled: true,
-    });
-    expect(threadActionRequiresOperate("open-in-split-view")).toBe(false);
-    expect(
-      buildThreadActionMenuItems({ ...baseState, canOperate: false, splitView: "available" }).find(
-        (item) => item.id === "open-in-split-view",
-      )?.disabled,
-    ).toBeFalsy();
-  });
-
-  it("offers adding to a group, or removing from the current one, even read-only", () => {
-    const groups = [{ id: "g1", name: "Acme" }];
-    const groupItem = (current: { id: string; name: string } | null) =>
-      buildThreadActionMenuItems({
-        ...baseState,
-        canOperate: false,
-        sessionGroups: { groups, current },
-      }).find((item) => item.id.startsWith("session-group"));
-    expect(groupItem(null)).toMatchObject({
-      id: "session-group",
-      label: "Add to group",
-      children: [
-        { id: "session-group:add:g1", label: "Acme" },
-        { id: "session-group:new", label: "New group…", separatorBefore: true },
-      ],
-    });
-    expect(groupItem(null)?.disabled).toBeFalsy();
-    expect(groupItem(groups[0]!)).toMatchObject({
-      id: "session-group:remove",
-      label: "Remove from Acme",
-    });
-    expect(groupItem(groups[0]!)?.disabled).toBeFalsy();
   });
 });

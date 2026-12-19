@@ -1,7 +1,7 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import {
   type ComponentPropsWithoutRef,
   type CSSProperties,
@@ -31,10 +31,8 @@ import {
   splitProjectKey,
   visiblePanes,
 } from "../../splitView.logic";
-import { sessionGroupOf } from "../../sessionGroups.logic";
-import { useSessionGroupStore } from "../../sessionGroupStore";
-import { useSplitViewStore } from "../../splitViewStore";
-import { readProject, readThreadShell } from "../../state/entities";
+import { threadGroupOf, useSplitViewStore } from "../../splitViewStore";
+import { readProject, readThreadShell, useQuietThreadShellSelector } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { BackgroundThreadContext } from "../chat/backgroundThread";
 import {
@@ -84,10 +82,9 @@ export function SplitViewFrame({
 }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const groups = useSessionGroupStore((state) => state.groups);
   const mainKey = mainThreadRef ? scopedThreadKey(mainThreadRef) : null;
-  // A grouped main session shares its group's panes; any other shares its project's.
-  const mainGroup = mainKey === null ? null : sessionGroupOf(groups, mainKey);
+  // A grouped main thread shares its thread group's panes; any other shares its project's.
+  const mainGroup = useQuietThreadShellSelector(mainThreadRef, threadGroupOf);
   const projectKey =
     projectRef === null
       ? null
@@ -96,9 +93,10 @@ export function SplitViewFrame({
         : splitProjectKey(projectRef);
   const joins = (ref: ScopedThreadRef, projectId: ProjectId) =>
     projectKey !== null &&
-    canJoinPaneSet(groups, projectKey, scopedThreadKey(ref), {
+    canJoinPaneSet(projectKey, {
       environmentId: ref.environmentId,
       projectId,
+      groupId: threadGroupOf(readThreadShell(ref))?.id ?? null,
     });
   const inPaneSet = (ref: ScopedThreadRef) => {
     const shell = readThreadShell(ref);
@@ -210,10 +208,10 @@ export function SplitViewFrame({
           type: "warning",
           title:
             mainGroup !== null
-              ? gt("Only sessions from the {group} group can open here", { group: mainGroup.name })
-              : gt("Only sessions from {project} can open here", {
-                  project: readProject(projectRef)?.title ?? gt("this project"),
-                }),
+              ? gt`Only sessions from the ${{ group: mainGroup.name }} group can open here`
+              : gt`Only sessions from ${{
+                  project: readProject(projectRef)?.title ?? gt`this project`,
+                }} can open here`,
         });
       }
       for (const { ref, title } of candidates) {
@@ -228,7 +226,7 @@ export function SplitViewFrame({
         if (drop.kind === "already-open") {
           toastManager.add({
             type: "info",
-            title: gt("{title} is already open", { title: title || gt("This session") }),
+            title: gt`${{ title: title || gt`This session` }} is already open`,
           });
           continue;
         }
@@ -269,7 +267,7 @@ export function SplitViewFrame({
   const baseColumns = storedColumns?.length === sessions ? storedColumns : equalFractions(sessions);
   const columns = live?.kind === "columns" ? live.fractions : baseColumns;
   const grid = live?.kind === "grid" ? live : gridFractions;
-  const dividerLabel = gt("Resize split panes");
+  const dividerLabel = gt`Resize split panes`;
 
   const cellStyle = (index: number): CSSProperties => {
     if (layout === "columns") {
@@ -414,10 +412,13 @@ export function SplitViewFrame({
         >
           {layout === "hidden" ? (
             <div className="shrink-0 border-b border-border px-3 py-1 text-xs text-muted-foreground">
-              {gt(
-                "{count, plural, one {Widen the window to see {count} split session} other {Widen the window to see {count} split sessions}}",
+              {gt`${plural(
                 { count: panes.length },
-              )}
+                {
+                  one: part`Widen the window to see ${{ count: panes.length }} split session`,
+                  other: part`Widen the window to see ${{ count: panes.length }} split sessions`,
+                },
+              )}`}
             </div>
           ) : null}
           <div {...columnProps}>
@@ -497,10 +498,10 @@ function SplitDropStripTarget(
       {...threadContextDropTargetProps()}
     >
       {props.full
-        ? gt("Split view is full. Drop on a pane to replace it.")
+        ? gt`Split view is full. Drop on a pane to replace it.`
         : props.kind === "strip-right"
-          ? gt("Drop to open in split view")
-          : gt("Drop to open below")}
+          ? gt`Drop to open in split view`
+          : gt`Drop to open below`}
     </div>
   );
 }

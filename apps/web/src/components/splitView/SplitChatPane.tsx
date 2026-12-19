@@ -78,7 +78,7 @@ export const SplitChatPane = memo(function SplitChatPane(props: {
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={gt("Close split pane")}
+          aria-label={gt`Close split pane`}
           onClick={() => onClose(threadRef)}
         >
           <XIcon />

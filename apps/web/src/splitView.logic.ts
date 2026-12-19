@@ -1,8 +1,6 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 
-import type { SessionGroup } from "./sessionGroups.logic";
-
 export type SplitLayoutMode = "columns" | "grid";
 export type SplitLayout = "single" | "columns" | "grid" | "hidden";
 
@@ -24,15 +22,15 @@ export function groupPaneSetKey(groupId: string): string {
   return `group:${groupId}`;
 }
 
-/** A group's panes take its own sessions; a project's take any session of that project. */
+/** A thread group's panes take its own threads; a project's take any thread of that project. */
 export function canJoinPaneSet(
-  groups: readonly SessionGroup[],
   paneSetKey: string,
-  threadKey: string,
-  projectRef: { environmentId: EnvironmentId; projectId: ProjectId },
+  thread: { environmentId: EnvironmentId; projectId: ProjectId; groupId: string | null },
 ): boolean {
-  const group = groups.find((candidate) => groupPaneSetKey(candidate.id) === paneSetKey);
-  return group ? group.threadKeys.includes(threadKey) : splitProjectKey(projectRef) === paneSetKey;
+  return (
+    splitProjectKey(thread) === paneSetKey ||
+    (thread.groupId !== null && groupPaneSetKey(thread.groupId) === paneSetKey)
+  );
 }
 
 export function addPane(

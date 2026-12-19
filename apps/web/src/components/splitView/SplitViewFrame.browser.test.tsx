@@ -15,7 +15,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { act, render } from "../../../test/render";
-import { useSessionGroupStore } from "../../sessionGroupStore";
 import { splitProjectKey } from "../../splitView.logic";
 import { useSplitViewStore } from "../../splitViewStore";
 import {
@@ -31,6 +30,8 @@ import { SplitViewChromeContext } from "./splitViewChrome";
 
 const chatViewRenders = vi.hoisted(() => new Map<string, number>());
 const composerDrops = vi.hoisted(() => [] as Array<{ threadId: string; dropped: string[] }>);
+// Thread ids in the "Acme" thread group.
+const acmeThreadIds = vi.hoisted(() => new Set<string>());
 
 function MockChatView(props: { environmentId: EnvironmentId; threadId: string }) {
   chatViewRenders.set(props.threadId, (chatViewRenders.get(props.threadId) ?? 0) + 1);
@@ -54,27 +55,37 @@ function MockChatView(props: { environmentId: EnvironmentId; threadId: string })
 
 vi.mock(import("../ChatView"), () => ({ default: MockChatView }));
 // Threads named "other-…" belong to another project; "gone" has no shell.
-vi.mock(import("../../state/entities"), () => ({
-  useProject: (ref: { projectId: string } | null) =>
-    ref?.projectId === "project-1"
-      ? ({
-          title: "Alpha",
-          projectIcon: { kind: "monogram", text: "AL", color: "blue" },
-        } as EnvironmentProject)
-      : null,
-  useQuietThreadShell: (ref: ScopedThreadRef | null) =>
-    ref ? ({ title: `Session ${ref.threadId}` } as EnvironmentThreadShell) : null,
-  readThreadShell: (ref: ScopedThreadRef) =>
+vi.mock(import("../../state/entities"), () => {
+  const readThreadShell = (ref: ScopedThreadRef) =>
     ref.threadId === "gone"
       ? null
       : ({
+          environmentId: ref.environmentId,
           projectId: ref.threadId.startsWith("other") ? "project-2" : "project-1",
           lineage: {},
           title: `Session ${ref.threadId}`,
-        } as EnvironmentThreadShell),
-  readProject: (ref: { projectId: string }) =>
-    ref.projectId === "project-1" ? ({ title: "Alpha" } as EnvironmentProject) : null,
-}));
+          group: acmeThreadIds.has(ref.threadId) ? { id: "g1", name: "Acme" } : null,
+        } as EnvironmentThreadShell);
+  return {
+    useProject: (ref: { projectId: string } | null) =>
+      ref?.projectId === "project-1"
+        ? ({
+            title: "Alpha",
+            projectIcon: { kind: "monogram", text: "AL", color: "blue" },
+          } as EnvironmentProject)
+        : null,
+    useQuietThreadShell: (ref: ScopedThreadRef | null) =>
+      ref ? ({ title: `Session ${ref.threadId}` } as EnvironmentThreadShell) : null,
+    useQuietThreadShellSelector: <A,>(
+      ref: ScopedThreadRef | null,
+      select: (shell: EnvironmentThreadShell | null) => A,
+    ) => select(ref ? readThreadShell(ref) : null),
+    readThreadShell,
+    readEnvironmentThreadGroupsEnabled: () => true,
+    readProject: (ref: { projectId: string }) =>
+      ref.projectId === "project-1" ? ({ title: "Alpha" } as EnvironmentProject) : null,
+  };
+});
 vi.mock(import("../../state/shell"), () => ({ useEnvironmentShellHasSnapshot: () => true }));
 
 const environmentId = "env-1" as EnvironmentId;
@@ -87,7 +98,7 @@ async function setup(mode: "columns" | "grid" = "columns", panes = [ref("a"), re
   composerDrops.length = 0;
   endThreadContextDrag();
   await page.viewport(1600, 1000);
-  useSessionGroupStore.setState({ groups: [] });
+  acmeThreadIds.clear();
   useSplitViewStore.setState({
     panesByProject: { [splitProjectKey(projectRef)]: panes },
     mode,
@@ -575,11 +586,9 @@ describe("SplitViewFrame", () => {
     );
   });
 
-  it("in a session group, opens that group's sessions from any project and only those", async () => {
+  it("in a thread group, opens that group's threads from any project and only those", async () => {
     await setup("columns", []);
-    useSessionGroupStore.setState({
-      groups: [{ id: "g1", name: "Acme", threadKeys: ["env-1:main", "env-1:a", "env-1:other-1"] }],
-    });
+    for (const id of ["main", "a", "other-1"]) acmeThreadIds.add(id);
     // "b" is in the main session's project but not its group, so its pane is hidden.
     useSplitViewStore.setState({ panesByProject: { "group:g1": [ref("a"), ref("b")] } });
     using toast = vi.spyOn(toastManager, "add");

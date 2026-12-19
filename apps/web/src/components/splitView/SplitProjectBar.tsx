@@ -32,7 +32,7 @@ function findTitlebarControls() {
 export const SplitProjectBar = memo(function SplitProjectBar(props: {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
-  /** Set when the panes come from a project group, which the bar names instead of the project. */
+  /** Set when the panes come from a thread group, which the bar names instead of the project. */
   readonly groupName: string | null;
   /** The window's fixed top-right controls sit over this bar's right end. */
   readonly reserveTitlebarControls: boolean;
@@ -84,7 +84,7 @@ export const SplitProjectBar = memo(function SplitProjectBar(props: {
           <>
             <ProjectFavicon project={project} className="size-3.5" />
             <span className="min-w-0 truncate">
-              {project.isScratch ? gt("No project") : project.title}
+              {project.isScratch ? gt`No project` : project.title}
             </span>
           </>
         ) : null}
@@ -104,7 +104,7 @@ function SplitLayoutToggle() {
       <Button
         variant="ghost"
         size="icon-xs"
-        aria-label={gt("Columns")}
+        aria-label={gt`Columns`}
         aria-pressed={mode === "columns"}
         onClick={() => setMode("columns")}
       >
@@ -113,7 +113,7 @@ function SplitLayoutToggle() {
       <Button
         variant="ghost"
         size="icon-xs"
-        aria-label={gt("Grid")}
+        aria-label={gt`Grid`}
         aria-pressed={mode === "grid"}
         onClick={() => setMode("grid")}
       >

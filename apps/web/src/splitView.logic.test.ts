@@ -33,16 +33,19 @@ describe("splitProjectKey", () => {
 });
 
 describe("canJoinPaneSet", () => {
-  const groups = [{ id: "g1", name: "Acme", threadKeys: ["env-1:a"] }];
-  const env = "env-1" as EnvironmentId;
-  const p = { environmentId: env, projectId: ProjectId.make("p") };
-  const q = { environmentId: env, projectId: ProjectId.make("q") };
+  const environmentId = "env-1" as EnvironmentId;
+  const thread = (projectId: string, groupId: string | null) => ({
+    environmentId,
+    projectId: ProjectId.make(projectId),
+    groupId,
+  });
 
-  it("lets a group take only its sessions, and a project any of its own", () => {
-    expect(canJoinPaneSet(groups, "group:g1", "env-1:a", q)).toBe(true);
-    expect(canJoinPaneSet(groups, "group:g1", "env-1:b", p)).toBe(false);
-    expect(canJoinPaneSet(groups, "env-1:p", "env-1:a", p)).toBe(true);
-    expect(canJoinPaneSet(groups, "env-1:p", "env-1:b", q)).toBe(false);
+  it("lets a thread group take only its threads, and a project any of its own", () => {
+    expect(canJoinPaneSet("group:g1", thread("q", "g1"))).toBe(true);
+    expect(canJoinPaneSet("group:g1", thread("p", null))).toBe(false);
+    expect(canJoinPaneSet("group:g1", thread("p", "g2"))).toBe(false);
+    expect(canJoinPaneSet("env-1:p", thread("p", "g1"))).toBe(true);
+    expect(canJoinPaneSet("env-1:p", thread("q", null))).toBe(false);
   });
 });
 

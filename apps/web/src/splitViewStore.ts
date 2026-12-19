@@ -1,10 +1,12 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { ScopedThreadRef, type ThreadGroup } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { resolveStorage } from "./lib/storage";
+import { readEnvironmentThreadGroupsEnabled } from "./state/entities";
 import {
   addPane,
   removePane,
@@ -187,4 +189,11 @@ export const useSplitViewStore = create<SplitViewState>()(
 
 export function isThreadOnSplitScreen(ref: ScopedThreadRef): boolean {
   return useSplitViewStore.getState().screen.shownPaneKeys.includes(scopedThreadKey(ref));
+}
+
+/** The thread's group for split view, while its environment has Labs → Thread groups on. */
+export function threadGroupOf(shell: EnvironmentThreadShell | null): ThreadGroup | null {
+  return shell?.group && readEnvironmentThreadGroupsEnabled(shell.environmentId)
+    ? shell.group
+    : null;
 }
